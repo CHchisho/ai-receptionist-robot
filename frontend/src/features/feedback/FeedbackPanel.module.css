@@ -1,0 +1,156 @@
+.card {
+  padding: 1.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  background: var(--color-surface);
+}
+
+.title {
+  margin: 0 0 0.35rem;
+  font-size: 1.15rem;
+}
+
+.copy,
+.meta {
+  color: var(--color-muted);
+  line-height: 1.5;
+}
+
+.copy {
+  margin: 0 0 1rem;
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.list,
+.reviews {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.item {
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+}
+
+.dayRow,
+.reviewRow {
+  position: relative;
+}
+
+.day {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  padding: 0.85rem 2.6rem 0.85rem 0.85rem;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-weight: 650;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  color: var(--color-muted);
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
+.stats strong {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.reviews {
+  border-top: 1px solid var(--color-border);
+}
+
+.review {
+  padding: 0.85rem 0.85rem 0.85rem 1.1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.reviews .review:first-child {
+  border-top: 0;
+}
+
+.review p {
+  margin: 0.25rem 0;
+}
+
+.reviewRow {
+  padding-right: 2.2rem;
+}
+
+.menuButton {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.menuButton:hover,
+.menuButton[aria-expanded="true"] {
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.menuIcon {
+  display: block;
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.menu {
+  position: absolute;
+  top: 2.35rem;
+  right: 0.35rem;
+  z-index: 4;
+  min-width: 13rem;
+  padding: 0.3rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.65rem;
+  background: var(--color-surface);
+  box-shadow: 0 8px 24px rgb(18 32 44 / 12%);
+}
+
+.menuItem {
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: none;
+  color: var(--color-danger);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover {
+  background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
+}
