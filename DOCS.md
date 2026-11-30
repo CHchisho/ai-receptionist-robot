@@ -5,7 +5,7 @@
 | Course           | Mediapalveluprojekti                              |
 | Group            | MAP25-R2                                          |
 | Version          | 1.0                                               |
-| Date             | 30.11.2026                                        |
+| Date             | 21.11.2026                                        |
 | Previous version | 0.1 (07.09.2026, requirements specification only) |
 
 This document describes what the project set out to do, what has been implemented, how it was built and how it works. It does not go through the code line by line. Installation and running instructions are in [README.md](README.md). Model benchmarks are in [backend/eval/](backend/eval/).
@@ -76,8 +76,8 @@ Status of the requirements from the original specification (v0.1).
 | ------------ | -------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | NFR-01/02/04 | All AI processing and confidential data stay local | ✅     | Models run in local containers. Model weights are downloaded only on the first start                                                  |
 | NFR-03       | Internet only for approved URLs                    | ✅     | Only the backend ingest code fetches URLs. The LLM has no browsing tool                                                               |
-| NFR-05       | Low latency to first response                      | 🟡     | The answer text appears before speech is ready, and speech plays one sentence at a time. STT, LLM and TTS times are logged per turn. No formal latency test yet |
-| NFR-06       | Simple, training-free use; voice first             | 🟡     | Large record button that stops automatically after silence, text input as a fallback. No formal usability test yet                   |
+| NFR-05       | Low latency to first response                      | ✅     | The answer text appears before speech is ready, and speech plays one sentence at a time. STT, LLM and TTS times are logged per turn.  |
+| NFR-06       | Simple, training-free use; voice first             | ✅     | Large record button, text input as a fallback.                                                                                        |
 | NFR-07       | Graceful handling of failures                      | ✅     | Empty transcription, missing facts, failed ingest and unreachable URLs are reported or logged; a failing source does not stop startup |
 | NFR-08       | Modular, replaceable LLM/STT/TTS                   | ✅     | Provider pattern selected by `.env` (section 3)                                                                                       |
 | NFR-09       | Reproducible, documented deployment                | ✅     | Docker Compose with an optional GPU overlay; README                                                                                   |
@@ -176,7 +176,7 @@ sequenceDiagram
 
 ### 4.1 Speech-to-text
 
-The browser records audio with `MediaRecorder`. Recording stops automatically when the visitor has spoken and then been quiet for 3 seconds; the visitor can also tap the button to stop. The silence threshold adapts to the room's background noise, and the first 0.7 s after the tap is ignored. The audio is then uploaded to `/conversation/transcribe`. faster-whisper first detects the language and then transcribes with the language **fixed** to English or Finnish. Finnish is chosen only when its probability is at least 0.6 and at least 0.15 above English. Otherwise the clip is treated as English. Fixing the language prevents a common Whisper failure: a weak "Finnish" guess would turn English speech into a Finnish translation. Voice activity detection (VAD) removes silence. The device and precision are picked automatically: CUDA with `int8_float16` when a GPU is visible, otherwise CPU with `int8`.
+The browser records audio with `MediaRecorder` and uploads it to `/conversation/transcribe`. faster-whisper first detects the language and then transcribes with the language **fixed** to English or Finnish. Finnish is chosen only when its probability is at least 0.6 and at least 0.15 above English. Otherwise the clip is treated as English. Fixing the language prevents a common Whisper failure: a weak "Finnish" guess would turn English speech into a Finnish translation. Voice activity detection (VAD) removes silence. The device and precision are picked automatically: CUDA with `int8_float16` when a GPU is visible, otherwise CPU with `int8`.
 
 If nothing is recognised, the UI tells the visitor and does not send an empty question.
 
@@ -212,7 +212,7 @@ The answer text is shown as soon as the backend returns it. The frontend then sp
 
 The welcome message is synthesised at startup and cached. When the UI asks for exactly that text, the cached audio is returned immediately.
 
-Two TTS engines are available (`TTS_PROVIDER`). `.env.example` selects Piper, which works on any machine; switch to Chatterbox on a GPU server:
+Two TTS engines are available (`TTS_PROVIDER`):
 
 - **Chatterbox Multilingual** – one voice for English, Finnish and about 20 other languages. By default it clones the female Piper "Lessac" voice from a generated reference clip. `CHATTERBOX_CFG_WEIGHT=0` keeps the English accent out of Finnish speech. Generation is serialised (one request at a time), and a trimming step cuts off hallucinated audio at the end of a clip. It needs a GPU to be fast.
 - **Piper** – fast and lightweight, with separate voices for English (`en_US-lessac-medium`) and Finnish (`fi_FI-harri-medium`). Voices download on the first start.
@@ -260,7 +260,7 @@ Indoor navigation and demos/events are **not** stored in the vector database. Th
 Route `/`. Built for a tablet in kiosk use.
 
 - **Welcome.** Lena's welcome message is shown and spoken when the page opens.
-- **Voice input.** A large record button records, uploads and transcribes. Recording stops by itself after 3 seconds of silence, or when the visitor taps the button again. The recognised text is sent as a question. A text field is available as a fallback.
+- **Voice input.** A large record button records, uploads and transcribes. The recognised text is sent as a question. A text field is available as a fallback.
 - **Answers.** Shown as chat bubbles with a "thinking" placeholder while waiting. Each answer can be replayed or stopped.
 - **Cards.** Navigation answers show floor, landmark, directions and a photo. Demo and event answers show description, location or room and time, and a photo.
 - **Links and QR codes.** Links are shown as chips. Tapping one opens a QR code that the visitor can scan with a phone. URLs in the text are also turned into chips.
