@@ -2,43 +2,99 @@
 
 Tablet web app and local backend for the Nokia Espoo Innovation Garage receptionist.
 
+Lena listens to a visitor, finds the answer from approved documents, URLs, the demo/event catalog or the indoor location list, and answers with text and speech. All AI processing (speech-to-text, LLM, embeddings, vector search, text-to-speech) runs locally.
+
+## Where to start
+
+| If you want to…                                         | Read                                                                 |
+| ------------------------------------------------------- | -------------------------------------------------------------------- |
+| Understand what the project does and how it works       | [DOCS.md](DOCS.md) (requirements status, architecture, data flow)    |
+| Run the app                                             | [Quick start](#quick-start-docker) below                             |
+| Work on the UI without downloading models               | [Mock mode](#mock-mode-no-models)                                    |
+| Change code                                             | [Project layout](#project-layout) and [Tests](#tests)                |
+| See how the models were chosen                          | [backend/eval/](backend/eval/) and DOCS.md section 9                 |
+
 ## Quick start (Docker)
 
-This is the supported way to run the full voice pipeline on any machine:
-speech → Whisper STT → Qdrant retrieval → Ollama LLM → Piper TTS → on-screen text + audio.
+This is the supported way to run the full voice pipeline:
+speech → Whisper STT → Qdrant retrieval → Ollama LLM → Piper or Chatterbox TTS → on-screen text and audio.
+
+macOS / Linux:
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Windows (PowerShell):
 
 ```powershell
 copy .env.example .env
 docker compose up --build
 ```
 
-On a machine with an NVIDIA GPU and `nvidia-container-toolkit`, add the GPU overlay so Ollama, Whisper, and Chatterbox can see CUDA. `WHISPER_DEVICE=auto` and `CHATTERBOX_DEVICE=auto` stay on CPU when the container has no GPU.
+On a machine with an NVIDIA GPU and `nvidia-container-toolkit`, add the GPU overlay so Ollama, Whisper and Chatterbox can use CUDA:
 
-```powershell
+```bash
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
 ```
 
-Open http://localhost:5173
+`WHISPER_DEVICE=auto` and `CHATTERBOX_DEVICE=auto` fall back to CPU when the container has no GPU.
 
-API docs: http://localhost:8000/api/docs
+| Address                           | What                         |
+| --------------------------------- | ---------------------------- |
+| http://localhost:5173             | Reception tablet UI          |
+| http://localhost:5173/admin       | Admin panel for staff        |
+| http://localhost:8000/api/docs    | Interactive API docs         |
+| http://localhost:8000/api/v1/health | Health check and active providers |
 
-The first start downloads models into Docker volumes (Ollama LLM, embedding model, Whisper, Piper).
-That can take several minutes depending on the network. Later starts reuse the cache.
+The first start downloads models into Docker volumes (Ollama LLM, embedding model, Whisper, TTS voices). This can take several minutes. Later starts reuse the cache.
 
-On startup the backend indexes files in `knowledge/documents` into Qdrant. Add or remove sources in http://localhost:5173/admin.
+On startup the backend indexes `knowledge/documents/` and the seed URLs (`KNOWLEDGE_URLS`) into Qdrant and seeds example demos, events and locations into SQLite (`knowledge/app.sqlite`).
 
-Hot reload: backend (`uvicorn --reload`) and frontend (Vite) watch bind-mounted source.
-On Windows, polling is enabled so edits are picked up inside Docker Desktop.
+Hot reload: the backend (`uvicorn --reload`) and the frontend (Vite) watch the bind-mounted source. On Windows, polling is enabled so edits are picked up inside Docker Desktop.
 
 ### Settings
 
-All configuration lives in the project-root `.env` (see `.env.example`). Docker Compose, the FastAPI backend, and Vite read that file. Compose only overrides hostnames and model paths that differ inside containers (`OLLAMA_BASE_URL`, `QDRANT_URL`, `PIPER_MODEL_PATH`, `PIPER_MODEL_PATH_FI`, Vite proxy target).
+All configuration is in the project-root `.env` (template: `.env.example`). Docker Compose, the FastAPI backend and Vite all read it. Compose only overrides hostnames and model paths that differ inside containers (`OLLAMA_BASE_URL`, `QDRANT_URL`, `PIPER_MODEL_PATH`, `PIPER_MODEL_PATH_FI`, Vite proxy target). The full list of settings is in DOCS.md section 10.
+
+### Choosing the TTS engine
+
+`.env.example` sets `TTS_PROVIDER=piper`.
+
+- **Piper** – fast, runs well on CPU. Separate voices for English (`PIPER_MODEL_PATH`, `en_US-lessac-medium`) and Finnish (`PIPER_MODEL_PATH_FI`, `fi_FI-harri-medium`). Missing `.onnx` / `.onnx.json` files are downloaded on startup.
+- **Chatterbox Multilingual** – `TTS_PROVIDER=chatterbox`. One voice for English, Finnish and the other languages the model supports. Needs a GPU to be fast. Weights download from Hugging Face on first start. Leave `CHATTERBOX_REFERENCE_WAV` empty to clone the female Piper Lessac voice, or point it at a ~10 second recording to clone a different speaker. `CHATTERBOX_CFG_WEIGHT=0` keeps the reference clip's accent out of Finnish speech.
+
+### Mock mode (no models)
+
+For UI work you can skip all models. Set the providers you do not need to `mock` in `.env`:
+
+```env
+LLM_PROVIDER=mock
+STT_PROVIDER=mock
+TTS_PROVIDER=mock
+RAG_PROVIDER=mock
+```
+
+The mock providers need no models: mock STT always returns the text "transcribed question", mock RAG finds nothing (so knowledge questions get the "I don't know" reply), mock LLM returns "AI answer" and mock TTS returns no audio. Navigation and demo/event answers still work, because they come from SQLite. The UI and the admin panel can be used without Ollama, Qdrant, Whisper or a TTS engine.
 
 ## Local start without Docker
 
-Use the same project-root `.env`. Two terminals if you are iterating on a single service without Compose.
+Use the same project-root `.env`. Run the backend and the frontend in two terminals. Ollama and Qdrant must be reachable at `OLLAMA_BASE_URL` and `QDRANT_URL` unless the matching providers are set to `mock`.
 
-### Backend
+### Backend (Python 3.11)
+
+macOS / Linux:
+
+```bash
+cd backend
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+uvicorn app.main:app --reload --port 8000
+```
+
+Windows (PowerShell):
 
 ```powershell
 cd backend
@@ -48,94 +104,87 @@ pip install -e ".[dev]"
 uvicorn app.main:app --reload --port 8000
 ```
 
-API docs: http://localhost:8000/api/docs
+Extra requirements for the real providers:
 
-Set `LLM_PROVIDER=ollama` and install [Ollama](https://ollama.com) locally. On API start the backend waits for Ollama and pulls `OLLAMA_MODEL` if needed.
-
-#### STT_PROVIDER=whisper (faster-whisper)
-
-`STT_PROVIDER=mock` needs nothing extra. For real transcription install `ffmpeg` on `PATH`, then set `STT_PROVIDER=whisper`. The model downloads from Hugging Face on first load (`WHISPER_MODEL_SIZE=medium`). Each clip is transcribed as English or Finnish. Finnish is used when it is clearly more likely than English; otherwise the clip is transcribed as English, with the language token fixed before decoding.
-
-#### TTS_PROVIDER=chatterbox
-
-Default speech provider. `TTS_PROVIDER=chatterbox` loads Chatterbox Multilingual V3 (one voice for Finnish, English, and the other languages the model supports). Weights download from Hugging Face on first startup into `HF_HOME`. Install the extra before running outside Docker: `pip install -e ".[chatterbox]"`.
-
-`CHATTERBOX_DEVICE=auto` uses CUDA when PyTorch can see a GPU, otherwise CPU. Docker Compose takes this value from `.env` and does not override it. Leave `CHATTERBOX_REFERENCE_WAV` empty to clone the female Piper Lessac voice (saved next to the English Piper model). Point it at a ~10 second recording to clone a different speaker. `CHATTERBOX_CFG_WEIGHT=0` keeps that voice from copying the reference clip's accent into Finnish.
-
-#### TTS_PROVIDER=piper
-
-`TTS_PROVIDER=mock` needs nothing extra. For the previous voices set `TTS_PROVIDER=piper`, `PIPER_MODEL_PATH` (English) and `PIPER_MODEL_PATH_FI` (Finnish). Missing `.onnx` / `.onnx.json` files are downloaded on startup from each path's file name (`en_US-lessac-medium`, `fi_FI-harri-medium`). Both voices stay in the same Piper directory.
+- `LLM_PROVIDER=ollama` – install [Ollama](https://ollama.com). The backend waits for Ollama at startup and pulls `OLLAMA_MODEL` if it is missing.
+- `STT_PROVIDER=whisper` – install `ffmpeg` on `PATH`. The Whisper model (`WHISPER_MODEL_SIZE=medium`) downloads from Hugging Face on first load.
+- `TTS_PROVIDER=chatterbox` – install the extra: `pip install -e ".[chatterbox]"`.
 
 ### Frontend
 
-```powershell
+```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173
+Open http://localhost:5173. Vite proxies `/api` to the backend (`VITE_API_PROXY_TARGET`, default `http://localhost:8000`).
 
-Staff: http://localhost:5173/admin — basic settings (reception mode and Lena's welcome message), knowledge sources (add/remove file or URL, reindex, view chunks), chat history, and visitor feedback. App SQLite: `knowledge/app.sqlite`.
+## Tests
 
-Vite proxies `/api` to the backend (`VITE_API_PROXY_TARGET`, default `http://localhost:8000`).
+Backend tests use mock providers and an in-memory Qdrant, so no models are needed:
 
-## Layout
-
-```
-backend/app/
-  api/v1/          HTTP routes
-  core/            settings, composition, startup bootstrap
-  schemas/         request/response models
-  services/        conversation orchestration
-    llm/           base + mock + Ollama (`LLM_PROVIDER=ollama`)
-    rag/           base + mock + Qdrant (`RAG_PROVIDER=qdrant`)
-    stt/           base + mock + faster-whisper (`STT_PROVIDER=whisper`)
-    tts/           base + mock + Piper (`TTS_PROVIDER=piper`) + Chatterbox (`TTS_PROVIDER=chatterbox`)
-    navigation/    structured indoor directions (later)
+```bash
+cd backend
+pytest
 ```
 
-Each provider folder is the same swap pattern:
+Frontend type check and production build:
 
-- `base.py` — interface (`Protocol`) that `ConversationService` calls
-- `mock.py` — empty/stub implementation
-- `piper.py` / `ollama.py` / … — real adapter, selected via `.env`
+```bash
+cd frontend
+npm run build
+```
+
+CI (`.github/workflows/ci.yml`) runs both on every pull request.
+
+## Project layout
 
 ```
+backend/
+  app/
+    api/v1/          HTTP routes (conversation, knowledge, demos/events, navigation,
+                     kiosk settings, history, feedback, health)
+    core/            settings, provider composition, startup bootstrap
+    schemas/         request/response models
+    services/
+      conversation.py  question routing and answer orchestration
+      catalog.py       demo/event catalog
+      knowledge/       source ingest (files, URLs) and the source list
+      navigation/      indoor locations (SQLite)
+      llm/             base + mock + Ollama
+      rag/             base + mock + Qdrant
+      stt/             base + mock + faster-whisper
+      tts/             base + mock + Piper + Chatterbox
+      feedback.py      visitor feedback store
+      venue_name.py    official venue name rewriting
+  tests/             pytest suite
+  eval/              STT and LLM benchmarks
+knowledge/
+  documents/         seed and uploaded knowledge files
+  app.sqlite         app database (created on first start)
 frontend/src/
-  app/             router
-  pages/           reception (/) and admin (/admin)
+  app/               router
+  pages/             reception (/) and admin (/admin)
   features/
-    conversation/  chat UI and ask API
-    knowledge/     admin source CRUD
-    history/       admin chat traces
-    voice/         microphone capture, STT upload client, TTS playback
-  shared/          HTTP client, config, types
+    conversation/    chat UI, ask flow, sentence-by-sentence speech playback
+    voice/           microphone capture with auto-stop, STT upload, TTS playback
+    knowledge/       admin: knowledge sources
+    content/         admin: demos and events
+    map/             admin: indoor locations
+    history/         admin: chat history and prompts
+    feedback/        survey form and admin feedback list
+    qr/              QR code display for links
+  shared/            HTTP client, config, types, icons
 ```
 
-**Workflow:**
+LLM, STT, TTS and RAG use the same swap pattern: `base.py` defines the interface (`Protocol`), `mock.py` is a stub and the real adapter (`ollama.py`, `whisper.py`, `piper.py`, `chatterbox.py`, `qdrant.py`) is selected in `.env`. See DOCS.md section 3.
 
-`ReceptionPage` → `POST /api/v1/conversation/ask` `{ text }`
-→ `ConversationService.ask`
-→ Qdrant (or mock RAG) → Ollama (or mock LLM)
-→ JSON `{ answer, turn_id, sources, links }` → the chat shows the answer immediately
-→ `POST /api/v1/conversation/speak` `{ text, turn_id }` runs once per sentence. The chat plays the first sentence as soon as it is ready and synthesizes the next sentence during playback
+## How a request flows
 
-`links` are approved URLs from retrieved sources (for QR). `sources` are the text chunks used as context.
+1. `RecordButton` records with `MediaRecorder` and stops after 3 s of silence (or a tap) → `POST /api/v1/conversation/transcribe` → text and language.
+2. The text (or typed input) → `POST /api/v1/conversation/ask` → `ConversationService` routes the question: navigation → demo/event catalog → RAG. With no facts it returns a fixed "I don't know" reply; otherwise Ollama writes the answer.
+3. The UI shows the answer, links (QR codes) and any route or demo/event card right away.
+4. The UI calls `POST /api/v1/conversation/speak` once per sentence and plays each sentence while the next one is synthesised.
 
-**Routing logic (demo/event matching):**
-
-`ask()` routes a question via `ConversationService._route()` in this order:
-
-1. **Navigation** — if the question contains an indoor location name as whole words, return navigation card. `reception` does not match inside `receptionist`.
-2. **Catalog** (demos/events) — if question matches a demo/event title, return the card without RAG
-3. **RAG** — search knowledge base for text context, pass to LLM
-
-Catalog matching keeps the title that shares the most words with the question. "Energy demo" finds "Energy Management System" through "energy". A single short or generic word (`ai`, `demo`, `workshop`, `system`) is not enough, unless the whole title is in the question. Stop words (the, a, and, in) are ignored.
-
-**Voice input workflow:**
-
-`RecordButton` → `useMicrophone` captures audio via `MediaRecorder`
-→ `POST /api/v1/conversation/transcribe` (multipart file upload)
-→ Whisper (or mock STT) → `{ text }`
-→ recognised text is passed into the same `ask()` flow as typed input
+Details of each step are in DOCS.md section 4.
