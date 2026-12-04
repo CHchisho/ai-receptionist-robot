@@ -1,0 +1,2 @@
+﻿model,loading_time_s,processing_time_s,wer_percent,peak_ram_mb,max_cpu_percent,transcription
+vosk-small-en-us-0.15,1.28,2.54,25.0,200.91,151.2,hello welcome to nokia innovation garage how can i help you today

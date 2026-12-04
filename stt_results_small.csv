@@ -1,0 +1,2 @@
+﻿model,loading_time_s,processing_time_s,wer_percent,peak_ram_mb,max_cpu_percent,transcription
+small,190.76,6.32,0.0,481.54,470.4,"Hello, welcome to Nokia Innovation Garage. How can I help you today?"

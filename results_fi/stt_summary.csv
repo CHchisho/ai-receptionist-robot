@@ -1,0 +1,4 @@
+﻿model,successful_files,corpus_wer_percent,mean_processing_seconds,max_peak_rss_mb,max_peak_cpu_percent
+tiny,4,86.67,0.81,229.36,446.4
+base,4,100.0,1.45,326.06,833.3
+small,4,86.67,4.56,689.42,565.2
