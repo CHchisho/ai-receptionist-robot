@@ -36,7 +36,7 @@ class Settings(BaseSettings):
 
     # auto uses CUDA when torch can see a GPU, otherwise CPU.
     chatterbox_device: str = "auto"
-    # Empty uses the voice baked into the Chatterbox checkpoint.
+    # Empty clones the female Piper Lessac voice. A wav path clones that speaker instead.
     chatterbox_reference_wav: str = ""
     chatterbox_exaggeration: float = 0.5
     # 0 keeps one speaker from dragging the reference language's accent into Finnish.
